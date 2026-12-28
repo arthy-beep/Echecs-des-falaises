@@ -1,0 +1,1 @@
+{"name": "Échecs des falaises", "short_name": "Falaises", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#17222a", "theme_color": "#17222a", "icons": [{"src": "icon.png", "sizes": "512x512", "type": "image/png"}]}
