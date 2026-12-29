@@ -44,6 +44,8 @@ body.lava .glass{background:#ffdfaa}
 #startScreen{position:fixed;inset:0;z-index:12;display:grid;place-items:center;background:rgba(30,45,38,.22)}
 #startScreen .glass{text-align:center;padding:24px 30px}
 #startGame{font-size:1.15rem;padding:13px 22px}
+#menu{z-index:14}
+#panel{z-index:15}
 
 </style>
 </head>
@@ -233,7 +235,7 @@ try{
 document.body.classList.toggle('lava',lava);const clouds=[];
 const texC={},cellM=[];
 let ren,scene,cam,pg,mg,ray,sea,at={},gh=null,anim=null,G3,MW,MB,MK,GOLD,COP,POWER_GEO,POWER_MAT,SHIELD_GEO,SHIELD_MAT;
-let az=0,el=45,zoom=1,vaz=0,vel=0;
+let az=0,el=45,zoom=1,vaz=0,vel=0,turnRotation=null,starting=false;
 function tex(paint){const cv=document.createElement('canvas');cv.width=cv.height=128;paint(cv.getContext('2d'));const t=new T3.CanvasTexture(cv);t.anisotropy=8;t.encoding=T3.sRGBEncoding;return t}
 function speck(g,n){for(let i=0;i<n;i++){g.fillStyle=i%2?'rgba(255,255,255,.14)':'rgba(40,25,10,.14)';g.fillRect(Math.random()*128,Math.random()*128,3,3)}}
 function topMat(h,dk){
@@ -431,6 +433,7 @@ function init(){
       chip.scale.set(.22,.2,.2);
     }
   }
+  secretTarget.traverse(o=>{o.castShadow=false;o.receiveShadow=false});
   for(let i=0;i<(lava?0:6);i++){
     const g=new T3.Group(),a=i*1.047+.5;
     for(const [x,y,s] of [[0,0,.9],[.9,-.15,.62],[-.9,-.2,.6],[.2,.42,.6]])add(ball,white,x,y,0,g).scale.setScalar(s);
@@ -438,6 +441,16 @@ function init(){
     g.position.set(11*Math.cos(a),-.6,11*Math.sin(a));clouds.push(g);scene.add(g);
   }
   pg=new T3.Group();mg=new T3.Group();scene.add(pg,mg);
+}
+function facingWhite(){return mode==='deux'?s.w:humanWhite}
+function rotateToPlayer(delay=0){
+  vaz=vel=0;
+  const target=facingWhite()?0:180;
+  const delta=((target-az+540)%360+360)%360-180;
+  if(Math.abs(delta)<.01){turnRotation=null;return}
+  const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  if(reduced){az+=delta;turnRotation=null;if(T3)view();return}
+  turnRotation={from:az,to:az+delta,start:performance.now()+delay,duration:740};
 }
 function view(){
   el=Math.max(12,Math.min(89,el));
@@ -455,6 +468,12 @@ function size(){ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.setSize(inne
 let lastFxTime=0;
 function loop(now){
   requestAnimationFrame(loop);
+  if(turnRotation){
+    const {from,to,start,duration}=turnRotation;
+    const t=Math.max(0,Math.min(1,(now-start)/duration)),ease=t*t*(3-2*t);
+    az=from+(to-from)*ease;view();
+    if(t===1){az=((az%360)+360)%360;turnRotation=null}
+  }
   const dt=Math.min(.05,Math.max(0,(now-lastFxTime)/1000));lastFxTime=now;
   if(updateLava)updateLava(now);
   if(ashPoints){
@@ -600,6 +619,7 @@ function think(){
 function next(prev){
   clearTimeout(timer);timer=null;
   sel=null;targets=[];pending=null;armed=null;
+  if(active)rotateToPlayer(mode==='deux'&&prev?520:0);
   if(active&&mode!=='deux'&&s.w!==humanWhite&&!drawn()&&anyMove(s,s.w))timer=setTimeout(think,900);
   draw(prev);
 }
@@ -621,7 +641,8 @@ let moved=false,origin=[0,0],pinch=0,lastMove=0;
 const clamp=z=>Math.max(.7,Math.min(2.5,z));
 bd.addEventListener('contextmenu',e=>e.preventDefault());
 bd.addEventListener('pointerdown',e=>{
-  bd.setPointerCapture(e.pointerId);panel.hidden=true;vaz=vel=0;
+  if(turnRotation)return;
+  bd.setPointerCapture(e.pointerId);panel.hidden=true;vaz=vel=0;turnRotation=null;
   pts.set(e.pointerId,[e.clientX,e.clientY]);
   if(pts.size===1){moved=e.button!==0;origin=[e.clientX,e.clientY]}else{moved=true;pinch=0}
 });
@@ -657,7 +678,7 @@ function release(e){
 bd.addEventListener('pointerup',release);
 bd.addEventListener('pointercancel',release);
 bd.addEventListener('wheel',e=>{e.preventDefault();if(!T3)return;zoom=clamp(zoom*Math.exp(-e.deltaY*.001));view()},{passive:false});
-document.getElementById('center').onclick=()=>{az=vaz=vel=0;el=45;zoom=1;if(T3)view()};
+document.getElementById('center').onclick=()=>{el=45;zoom=1;rotateToPlayer();if(T3)view()};
 document.getElementById('menu').onclick=()=>{panel.hidden=!panel.hidden};
 function play(R,C,q='q',power=null){const prev=s;hist.push(s);s=apply(s,sel[0],sel[1],R,C,q,power);next(prev)}
 document.querySelectorAll('[data-q]').forEach(btn=>btn.onclick=()=>{if(pending)play(pending.R,pending.C,btn.dataset.q,pending.power)});
@@ -678,18 +699,20 @@ document.getElementById('undo').onclick=()=>{
 const choice=document.getElementById('colorChoice');
 function begin(m,p,white){
   clearTimeout(timer);timer=null;
-  active=true;document.getElementById('startScreen').hidden=true;
+  if(starting){active=true;starting=false}
+  document.getElementById('startScreen').hidden=active;
   mode=m;humanWhite=white;hist=[];s=start(p);
   document.querySelectorAll('[data-m]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.m===mode));
   panel.hidden=true;next();
 }
 function requestGame(m,p){
+  if(!active&&!starting){begin(m,p,humanWhite);return}
   if(m==='deux'){begin(m,p,true);return}
   launch={m,p};choice.returnValue='';choice.showModal();
 }
 choice.addEventListener('close',()=>{
   const game=launch;launch=null;
-  if(!game||!['white','black','random'].includes(choice.returnValue))return;
+  if(!game||!['white','black','random'].includes(choice.returnValue)){starting=false;return}
   const white=choice.returnValue==='random'?Math.random()<.5:choice.returnValue==='white';
   begin(game.m,game.p,white);
 });
@@ -762,7 +785,10 @@ try{
 }catch(e){}
 document.querySelectorAll('[data-m]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.m===mode));
 document.getElementById('startScreen').hidden=active;
-document.getElementById('startGame').onclick=()=>requestGame(mode,s.p);
+document.getElementById('startGame').onclick=()=>{starting=true;requestGame(mode,s.p)};
+document.getElementById('startScreen').addEventListener('click',e=>{
+  if(e.target===e.currentTarget)panel.hidden=true;
+});
 next();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script>
