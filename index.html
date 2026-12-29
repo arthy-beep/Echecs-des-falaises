@@ -25,6 +25,7 @@ h1{font:700 1.35rem Georgia,serif;margin:0 0 10px}
 ul{padding-left:18px}
 #bar,#promo{bottom:calc(env(safe-area-inset-bottom,0px) + 10px);left:50%;transform:translateX(-50%);display:flex;gap:6px;padding:6px;white-space:nowrap;margin:0}
 #promo{bottom:calc(env(safe-area-inset-bottom,0px) + 76px)}
+#powerAction{position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 76px);left:50%;transform:translateX(-50%);width:48px;height:44px;padding:0}
 body{font-family:ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif;background:linear-gradient(#4fbdf5,#c4ecff 50%,#8ed35f)}
 .glass,button.glass{background:#fffaf0;color:#3a2410;border:3px solid #3a2410;box-shadow:0 4px 0 #3a2410;backdrop-filter:none;-webkit-backdrop-filter:none}
 button{background:#ffd23f;color:#3a2410;border:2px solid #3a2410;font-weight:700}
@@ -43,11 +44,23 @@ body{background:linear-gradient(#4aa8ee,#a9ddff 55%,#e8f8ff)}
 <h1>Échecs des falaises</h1>
 <div class="row"><button data-m="deux" aria-pressed="true">2 joueurs</button></div>
 <div class="row"><span>Contre l’ordinateur</span><button data-m="facile">Facile</button><button data-m="normal">Normal</button></div>
-<div class="row"><span>Jeu</span><button data-p="power">Power</button><button data-p="relief">Relief</button><button data-p="plat">Plat</button></div>
+<div class="row"><span>Jeu</span><button data-p="power">Power</button><button data-p="relief">Relief</button><button data-p="plat">Plat</button><button data-p="action">Action</button></div>
 <p>Glisse pour tourner la vue. Pince ou utilise la molette pour zoomer.</p>
+<div id="actionHelp" hidden>
+<p><b>Mode Action :</b> le plateau garde ses niveaux et chaque pièce possède un pouvoir personnel, utilisable une seule fois par pièce. Une petite orbe bleue indique qu’il est encore disponible. Sélectionne une pièce puis appuie sur ⚡ avant de choisir une destination. Le pouvoir accompagne le déplacement : il ne donne pas un tour supplémentaire.</p>
+<ul>
+<li><b>Pion — Ruée :</b> avance de deux cases depuis n’importe quelle rangée si le chemin est libre, ignore le dénivelé et tente de faire monter sa case d’arrivée.</li>
+<li><b>Cavalier — Onde de choc :</b> tente d’abaisser les quatre cases orthogonales autour de sa destination, selon les limites du relief.</li>
+<li><b>Fou — Faille :</b> traverse tous les dénivelés pendant ce déplacement diagonal.</li>
+<li><b>Tour — Forteresse :</b> devient incapturable jusqu’au prochain tour de son propriétaire.</li>
+<li><b>Dame — Séisme :</b> tente d’abaisser les quatre cases diagonales autour de sa destination, selon les limites du relief.</li>
+<li><b>Roi — Rempart royal :</b> tente de faire monter les quatre cases orthogonales autour de sa destination, selon les limites du relief.</li>
+</ul>
+<p>Les hauteurs restent limitées de -1 à 2. Les protections et les pouvoirs sont conservés quand tu annules un coup.</p>
+</div>
 <ul>
 <li><b>Power</b> (par défaut) : la dame ignore les étages. Fou et tour changent deux fois de niveau si la première case est à un autre niveau. Le roi avance de 2 cases à plat.</li>
-<li><b>Relief</b> : sans pouvoirs. <b>Plat</b> : échecs classiques, le terrain ne change pas.</li>
+<li><b>Relief</b> : sans pouvoirs. <b>Plat</b> : échecs classiques, le terrain ne change pas. <b>Action</b> : relief + pouvoirs individuels décrits ci-dessus.</li>
 <li>La pastille donne le niveau de la case.</li>
 <li>Hauteurs de -1 à 2. Toute pièce franchit n’importe quel dénivelé si elle n’avance que d’une case.</li>
 <li>Après un changement d’un seul niveau, tour, fou et dame continuent jusqu’à une pièce ou un autre étage.</li>
@@ -63,12 +76,20 @@ body{background:linear-gradient(#4aa8ee,#a9ddff 55%,#e8f8ff)}
 </ul>
 </div>
 <div id="promo" class="glass" hidden><button data-q="q">Dame</button><button data-q="r">Tour</button><button data-q="b">Fou</button><button data-q="n">Cavalier</button></div>
-<div id="bar" class="glass"><button id="undo">↶ Annuler</button><button id="center">◎ Recentrer</button><button id="new">Nouvelle partie</button></div>
+<div id="bar" class="glass"><button id="powerAction" hidden aria-label="Activer le pouvoir de la pièce">⚡</button><button id="undo">↶ Annuler</button><button id="center">◎ Recentrer</button><button id="new">Nouvelle partie</button></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const S=44,L=8;
 const RELIEF=["00000000","00000000","00111100","10022001","10022001","00111100","00000000","00000000"].map(r=>[...r].map(Number));
 const G={p:'♟',n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'},V={p:100,n:320,b:330,r:500,q:900,k:0};
+const POWERS={
+  p:{name:'Ruée',desc:'Avance de deux cases depuis n’importe quelle rangée si le chemin est libre, ignore le dénivelé et fait monter sa case d’arrivée.'},
+  n:{name:'Onde de choc',desc:'Tente d’abaisser d’un niveau les quatre cases orthogonales autour de sa destination, selon les limites du relief.'},
+  b:{name:'Faille',desc:'Traverse tous les dénivelés pendant ce déplacement diagonal.'},
+  r:{name:'Forteresse',desc:'La tour devient incapturable jusqu’au prochain tour de son propriétaire.'},
+  q:{name:'Séisme',desc:'Tente d’abaisser d’un niveau les quatre cases diagonales autour de sa destination, selon les limites du relief.'},
+  k:{name:'Rempart royal',desc:'Tente de faire monter d’un niveau les quatre cases orthogonales autour de sa destination, selon les limites du relief.'}
+};
 const NB=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 const bd=document.getElementById('bd'),st=document.getElementById('st');
 function start(p='power'){
@@ -76,31 +97,32 @@ function start(p='power'){
   [...'rnbqkbnr'].forEach((t,c)=>{b[0][c]={t,w:false,o:[1,c]};b[1][c]={t:'p',w:false,o:[2,c]};b[6][c]={t:'p',w:true,o:[5,c]};b[7][c]={t,w:true,o:[6,c]}});
   return {b,h:RELIEF.map(row=>row.map(v=>p==='plat'?0:v)),p,w:true,last:[],ep:null,half:0};
 }
-let s=start(),sel=null,targets=[],hist=[],mode='deux',timer=null,pending=null;
+let s=start(),sel=null,targets=[],hist=[],mode='deux',timer=null,pending=null,armed=null;
 const inB=(r,c)=>r>=0&&r<8&&c>=0&&c<8;
 const near=(h,r,c)=>NB.filter(([a,z])=>inB(r+a,c+z)).map(([a,z])=>h[r+a][c+z]);
 function raise(h,r,c){if(h[r][c]<2&&!near(h,r,c).every(v=>v<h[r][c]))h[r][c]++}
 function lower(h,r,c){if(h[r][c]>-1&&!near(h,r,c).every(v=>v>h[r][c]))h[r][c]--}
-function moves(s,r,c){
+function moves(s,r,c,power=null){
   const {b,h}=s,p=b[r][c],out=[];
-  const add=(R,C)=>{if(!b[R][C]||b[R][C].w!==p.w)out.push([R,C])};
+  const add=(R,C)=>{const target=b[R][C];if(!target||(target.w!==p.w&&!target.shield))out.push([R,C])};
   if(p.t==='p'){
     const d=p.w?-1:1,R=r+d;
     if(R<0||R>7)return out;
     if(!b[R][c]){
       out.push([R,c]);
       if(r===(p.w?6:1)&&h[R][c]===h[r][c]&&!b[R+d][c]&&Math.abs(h[R+d][c]-h[R][c])<2)out.push([R+d,c]);
+      if(power==='p'&&inB(R+d,c)&&!b[R+d][c])out.push([R+d,c]);
     }
     for(const C of [c-1,c+1])if(inB(R,C)&&(b[R][C]?b[R][C].w!==p.w:p.w===s.w&&s.ep&&s.ep[0]===R&&s.ep[1]===C&&b[r][C]&&b[r][C].t==='p'&&b[r][C].w!==p.w))out.push([R,C]);
   }else if(p.t==='n'){
     for(const [a,z] of [[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]])if(inB(r+a,c+z))add(r+a,c+z);
   }else{
     for(const [a,z] of p.t==='r'?NB.slice(0,4):p.t==='b'?NB.slice(4):NB){
-      const power=s.p==='power';
+      const powerMode=s.p==='power';
       let y=r,x=c,left=1;
       while(inB(y+a,x+z)){
-        const first=y===r&&x===c,d=power&&p.t==='q'?0:Math.abs(h[y+a][x+z]-h[y][x]);
-        const boost=power&&first&&d>0&&(p.t==='r'||p.t==='b');
+        const first=y===r&&x===c,d=s.p==='power'&&p.t==='q'?0:Math.abs(h[y+a][x+z]-h[y][x]);
+        const boost=(power==='b'&&p.t==='b')||(powerMode&&first&&d>0&&(p.t==='r'||p.t==='b'));
         if(d&&!boost&&(!left||(d>1&&!first)))break;
         y+=a;x+=z;add(y,x);
         if(b[y][x]||p.t==='k'||(d>1&&!boost))break;
@@ -114,36 +136,52 @@ function moves(s,r,c){
   }
   return out;
 }
-function apply(s,r,c,R,C,promo='q'){
+function apply(s,r,c,R,C,promo='q',power=null){
   const b=s.b.map(x=>x.slice()),p=b[r][c];
-  let t=b[R][C],tr=R,h=s.h;
+  let t=b[R][C],tr=R;
   if(p.t==='p'&&c!==C&&!t){t=b[r][C];tr=r;b[r][C]=null}
-  b[R][C]={...p,m:true,t:p.t==='p'&&(R===0||R===7)?promo:p.t};
+  const usePower=s.p==='action'&&power===p.t&&!p.used;
+  let h=(t&&s.p!=='plat'||usePower)?s.h.map(x=>x.slice()):s.h;
+  const moved={...p,m:true,t:p.t==='p'&&(R===0||R===7)?promo:p.t,used:p.used||usePower,shield:p.shield||false};
+  if(usePower&&p.t==='r')moved.shield=true;
+  b[R][C]=moved;
   b[r][c]=null;
   const castle=p.t==='k'&&r===R&&Math.abs(C-c)===2&&castles(s,r,c).some(([y,x])=>y===R&&x===C);
   if(castle){const from=C>c?7:0;b[R][(c+C)/2]={...b[R][from],m:true};b[R][from]=null}
   if(t&&s.p!=='plat'){
-    h=h.map(x=>x.slice());
     lower(h,tr,C);
     if(t.t==='q')b.forEach((row,y)=>row.forEach((k,x)=>{if(k&&k.t==='k'&&k.w===t.w)raise(h,y,x)}));
     else raise(h,...t.o);
   }
+  if(usePower){
+    if(p.t==='p')raise(h,R,C);
+    if(p.t==='n')for(const [a,z] of NB.slice(0,4))if(inB(R+a,C+z))lower(h,R+a,C+z);
+    if(p.t==='q')for(const [a,z] of NB.slice(4))if(inB(R+a,C+z))lower(h,R+a,C+z);
+    if(p.t==='k')for(const [a,z] of NB.slice(0,4))if(inB(R+a,C+z))raise(h,R+a,C+z);
+  }
+  const nextW=!s.w;
+  b.forEach(row=>row.forEach(piece=>{if(piece&&piece.w===nextW&&piece.shield)piece.shield=false}));
   const ep=p.t==='p'&&Math.abs(R-r)===2?[(r+R)/2,c]:null;
-  return {b,h,p:s.p,w:!s.w,last:[[r,c],[R,C]],ep,half:t||p.t==='p'?0:s.half+1,cap:t?[tr,C]:null,castle};
+  return {b,h,p:s.p,w:nextW,last:[[r,c],[R,C]],ep,half:t||p.t==='p'?0:s.half+1,cap:t?[tr,C]:null,castle};
 }
 const inCheck=(s,w)=>s.b.some((row,r)=>row.some((p,c)=>p&&p.w!==w&&moves(s,r,c).some(([R,C])=>{const t=s.b[R][C];return t&&t.t==='k'&&t.w===w})));
-const safe=(s,r,c,R,C)=>!inCheck(apply(s,r,c,R,C),s.b[r][c].w);
+const safe=(s,r,c,R,C,power=null)=>!inCheck(apply(s,r,c,R,C,'q',power),s.b[r][c].w);
+function kingSafeAt(s,r,c,R,C){
+  const b=s.b.map(row=>row.slice()),king=b[r][c];
+  b[r][c]=null;b[R][C]={...king};
+  return !inCheck({...s,b},king.w);
+}
 function castles(s,r,c){
   const p=s.b[r][c];
   if(p.t!=='k'||p.m||inCheck(s,p.w))return [];
   const flat=x=>s.h[r][x]===s.h[r][c];
-  return [[0,[1,2,3],3,2],[7,[5,6],5,6]].filter(([from,gap,mid])=>{
+  return [[0,[1,2,3],3,2],[7,[5,6],5,6]].filter(([from,gap,mid,end])=>{
     const t=s.b[r][from];
-    return t&&t.t==='r'&&t.w===p.w&&!t.m&&flat(from)&&gap.every(x=>!s.b[r][x]&&flat(x))&&safe(s,r,c,r,mid);
+    return t&&t.t==='r'&&t.w===p.w&&!t.m&&flat(from)&&gap.every(x=>!s.b[r][x]&&flat(x))&&kingSafeAt(s,r,c,r,mid)&&kingSafeAt(s,r,c,r,end);
   }).map(x=>[r,x[3]]);
 }
-const legal=(s,r,c)=>[...moves(s,r,c),...castles(s,r,c)].filter(([R,C])=>safe(s,r,c,R,C));
-const key=s=>JSON.stringify([s.b.map(row=>row.map(p=>p&&p.t+p.w+((p.t==='k'||p.t==='r')&&!p.m))),s.h,s.w,s.ep]);
+const legal=(s,r,c,power=null)=>[...moves(s,r,c,power),...castles(s,r,c)].filter(([R,C])=>safe(s,r,c,R,C,power));
+const key=s=>JSON.stringify([s.b.map(row=>row.map(p=>p&&p.t+p.w+((p.t==='k'||p.t==='r')&&!p.m)+(s.p==='action'?(p.used?'u':'-')+(p.shield?'s':'-'):''))),s.h,s.w,s.ep]);
 function drawn(){
   const rest=s.b.flat().filter(p=>p&&p.t!=='k');
   if(!rest.length||s.p!=='power'&&rest.length===1&&'nb'.includes(rest[0].t))return 'matériel insuffisant';
@@ -153,12 +191,15 @@ function drawn(){
   return '';
 }
 const has=(list,r,c)=>list.some(([R,C])=>R===r&&C===c);
-const anyMove=(s,w)=>s.b.some((row,r)=>row.some((p,c)=>p&&p.w===w&&legal(s,r,c).length));
+function anyMove(s,w){
+  return s.b.some((row,r)=>row.some((p,c)=>p&&p.w===w&&(legal(s,r,c).length||(s.p==='action'&&!p.used&&legal(s,r,c,p.t).length))));
+}
 function status(){
   const chk=inCheck(s,s.w);
   if(!anyMove(s,s.w))return chk?'Échec et mat ! Les '+(s.w?'Noirs':'Blancs')+' gagnent.':'Pat : partie nulle.';
   const d=drawn();if(d)return 'Partie nulle : '+d+'.';
   if(pending)return 'Choisis ta pièce de promotion.';
+  if(armed)return '⚡ '+POWERS[armed].name+' activé — choisis une destination.';
   if(timer)return 'L’ordinateur réfléchit…';
   if(sel&&!targets.length)return 'Cette pièce est bloquée.';
   return 'Aux '+(s.w?'Blancs':'Noirs')+' de jouer'+(chk?' (échec !)':'');
@@ -167,7 +208,7 @@ const T3=window.THREE,LH=.42,BOT=-1.3,SEA=-1;
 const COL={'-1':['#b98f6a','#8f6a4c'],0:['#efe2c0','#8dbb5a'],1:['#eec47a','#c48a48'],2:['#fbf6e8','#a9b6c6']};
 let TM,SIDE;const clouds=[];
 const texC={},cellM=[];
-let ren,scene,cam,pg,mg,ray,sea,at={},gh=null,anim=null,G3,MW,MB,MK,GOLD,COP;
+let ren,scene,cam,pg,mg,ray,sea,at={},gh=null,anim=null,G3,MW,MB,MK,GOLD,COP,POWER_GEO,POWER_MAT,SHIELD_GEO,SHIELD_MAT;
 let az=0,el=45,zoom=1,vaz=0,vel=0;
 function tex(paint){const cv=document.createElement('canvas');cv.width=cv.height=128;paint(cv.getContext('2d'));const t=new T3.CanvasTexture(cv);t.anisotropy=8;t.encoding=T3.sRGBEncoding;return t}
 function speck(g,n){for(let i=0;i<n;i++){g.fillStyle=i%2?'rgba(255,255,255,.14)':'rgba(40,25,10,.14)';g.fillRect(Math.random()*128,Math.random()*128,3,3)}}
@@ -189,6 +230,8 @@ function piece(p,r,c,h){
     const o=new T3.Mesh(geo,team[m]);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.rotation.set(rx,0,rz);
     o.castShadow=m<4;g.add(o);
   }
+  if(s.p==='action'&&!p.used&&POWER_GEO){const token=new T3.Mesh(POWER_GEO,POWER_MAT);token.position.set(.29,.28,.27);token.scale.setScalar(.8);g.add(token)}
+  if(p.shield&&SHIELD_GEO){const ring=new T3.Mesh(SHIELD_GEO,SHIELD_MAT);ring.rotation.x=Math.PI/2;ring.position.y=.075;g.add(ring)}
   g.userData={r,c,turn:p.t==='n'?(p.w?.8:-.8):0};
   g.rotation.y=az*Math.PI/180+g.userData.turn;
   g.scale.setScalar(.92);g.position.set(c-3.5,h*LH,r-3.5);
@@ -216,6 +259,7 @@ function init(){
   const lathe=pts=>[new T3.LatheGeometry([[0,0],[.37,0],[.4,.03],[.4,.07],[.37,.11],[.3,.13],[.28,.17],...pts].map(([x,y])=>new T3.Vector2(x,y)),40),0,0,0];
   const shadow=[new T3.PlaneGeometry(1,1),0,.014,0,4,1,1,1,0,-Math.PI/2];
   const ew=Sp(.052),ep=Sp(.028),merlon=Cy(.08,.09,.16),jewel=Sp(.065),ear=Co(.075,.2),mane=Sp(.095),end=Sp(.062);
+  POWER_GEO=Sp(.09);POWER_MAT=std('#35c8ff',.22,.55);SHIELD_GEO=To(.43,.045);SHIELD_MAT=std('#ffd34f',.2,.8);
   const ring5=(n,fn)=>[...Array(n).keys()].map(i=>fn(Math.sin(i*6.283/n),Math.cos(i*6.283/n)));
   G3={
     p:[shadow,lathe([[.17,.24],[.14,.36],[.2,.4],[.21,.43],[.19,.46],[.1,.48],[0,.48]]),[Sp(.2),0,.62,0],flatRing(.19,.032,.43)],
@@ -292,6 +336,15 @@ function draw(prev){
   st.textContent=status();
   document.getElementById('promo').hidden=!pending;
   document.querySelectorAll('[data-p]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.p===s.p));
+  const powerBtn=document.getElementById('powerAction');
+  const picked=sel?s.b[sel[0]][sel[1]]:null;
+  const canPower=s.p==='action'&&picked&&picked.w===s.w&&!picked.used&&!timer&&!pending&&!drawn();
+  powerBtn.hidden=!(canPower||!!armed);
+  powerBtn.textContent=armed?'✕':'⚡';
+  powerBtn.title=armed?'Annuler le pouvoir':canPower?'Activer : '+POWERS[picked.t].name:'Pouvoir indisponible';
+  powerBtn.setAttribute('aria-label',powerBtn.title);
+  const actionHelp=document.getElementById('actionHelp');
+  actionHelp.hidden=s.p!=='action';
   if(!T3){st.textContent='La 3D n’a pas pu se charger : vérifie ta connexion.';return}
   anim=null;
   if(gh){scene.remove(gh);gh=null}
@@ -336,6 +389,8 @@ function score(s,w){
     if(!p)return;
     let x=V[p.t];
     if(p.t!=='k')x+=s.h[r][c]*8+(3.5-Math.abs(c-3.5))*4+(p.t==='p'?(p.w?6-r:r-1)*6:(3.5-Math.abs(r-3.5))*4);
+    if(s.p==='action'&&!p.used)x+=14;
+    if(p.shield)x+=75;
     v+=p.w===w?x:-x;
   }));
   return v;
@@ -343,20 +398,32 @@ function score(s,w){
 function allMoves(s){
   const list=[];
   s.b.forEach((row,r)=>row.forEach((p,c)=>{
-    if(p&&p.w===s.w)for(const [R,C] of moves(s,r,c)){
+    if(!p||p.w!==s.w)return;
+    const regular=legal(s,r,c);
+    const add=(R,C,power=null)=>{
       const t=s.b[R][C];
-      list.push([r,c,R,C,t?(t.t==='k'?1e6:10*V[t.t]-V[p.t]):-1e4]);
+      let value=t?(t.t==='k'?1e6:10*V[t.t]-V[p.t]):-1e4;
+      if(power)value+=15;
+      list.push([r,c,R,C,value,power]);
+    };
+    regular.forEach(([R,C])=>add(R,C));
+    if(s.p==='action'&&!p.used){
+      const powered=legal(s,r,c,p.t);
+      powered.forEach(([R,C])=>{
+        const already=regular.some(([y,x])=>y===R&&x===C);
+        if(!already||p.t!=='b')add(R,C,p.t);
+      });
     }
   }));
   return list.sort((a,z)=>z[4]-a[4]);
 }
 function search(s,d,a,beta){
   if(d<=0){const e=score(s,s.w);if(e>=beta||d<=-4)return e;if(e>a)a=e}
-  for(const [r,c,R,C] of allMoves(s)){
-    const t=s.b[R][C];
+  for(const m of allMoves(s)){
+    const [r,c,R,C,,power]=m,t=s.b[R][C];
     if(t&&t.t==='k')return 1e5+d;
     if(d<=0&&!t)continue;
-    const v=-search(apply(s,r,c,R,C),d-1,-beta,-a);
+    const v=-search(apply(s,r,c,R,C,'q',power),d-1,-beta,-a);
     if(v>=beta)return v;
     if(v>a)a=v;
   }
@@ -364,12 +431,11 @@ function search(s,d,a,beta){
 }
 function think(){
   timer=null;
-  const list=allMoves(s).filter(([r,c,R,C])=>safe(s,r,c,R,C));
-  s.b.forEach((row,r)=>row.forEach((p,c)=>{if(p&&p.w===s.w)for(const [R,C] of castles(s,r,c))if(safe(s,r,c,R,C))list.push([r,c,R,C,0])}));
+  const list=allMoves(s);
   list.sort(()=>Math.random()-.5).sort((a,z)=>z[4]-a[4]);
   let best=null,top=-Infinity;
   for(const m of list){
-    const n=apply(s,...m.slice(0,4));
+    const n=apply(s,...m.slice(0,4),'q',m[5]);
     let v;
     if(!anyMove(n,true))v=inCheck(n,true)?1e7:0;
     else if(mode==='facile')v=score(n,false)+Math.random()*250;
@@ -378,12 +444,12 @@ function think(){
   }
   if(!best)return;
   const prev=s;hist.push(s);
-  s=apply(s,...best.slice(0,4));
+  s=apply(s,...best.slice(0,4),'q',best[5]);
   draw(prev);
 }
 function next(prev){
   clearTimeout(timer);timer=null;
-  sel=null;targets=[];pending=null;
+  sel=null;targets=[];pending=null;armed=null;
   if(mode!=='deux'&&!s.w&&!drawn()&&anyMove(s,false))timer=setTimeout(think,900);
   draw(prev);
 }
@@ -391,9 +457,11 @@ function tap(r,c){
   if(timer||drawn())return;
   pending=null;
   if(has(targets,r,c)){
-    if(s.b[sel[0]][sel[1]].t==='p'&&(r===0||r===7)){pending=[r,c];draw();return}
-    play(r,c);return;
+    const power=armed;
+    if(s.b[sel[0]][sel[1]].t==='p'&&(r===0||r===7)){pending={R:r,C:c,power};draw();return}
+    play(r,c,'q',power);return;
   }
+  armed=null;
   if(s.b[r][c]&&s.b[r][c].w===s.w){sel=[r,c];targets=legal(s,r,c)}
   else{sel=null;targets=[]}
   draw();
@@ -438,8 +506,16 @@ bd.addEventListener('pointercancel',release);
 bd.addEventListener('wheel',e=>{e.preventDefault();if(!T3)return;zoom=clamp(zoom*Math.exp(-e.deltaY*.001));view()},{passive:false});
 document.getElementById('center').onclick=()=>{az=vaz=vel=0;el=45;zoom=1;if(T3)view()};
 document.getElementById('menu').onclick=()=>{panel.hidden=!panel.hidden};
-function play(R,C,q){const prev=s;hist.push(s);s=apply(s,sel[0],sel[1],R,C,q);next(prev)}
-document.querySelectorAll('[data-q]').forEach(btn=>btn.onclick=()=>play(...pending,btn.dataset.q));
+function play(R,C,q='q',power=null){const prev=s;hist.push(s);s=apply(s,sel[0],sel[1],R,C,q,power);next(prev)}
+document.querySelectorAll('[data-q]').forEach(btn=>btn.onclick=()=>{if(pending)play(pending.R,pending.C,btn.dataset.q,pending.power)});
+document.getElementById('powerAction').onclick=()=>{
+  if(!sel||s.p!=='action'||timer||pending)return;
+  const p=s.b[sel[0]][sel[1]];
+  if(!p||p.w!==s.w||p.used)return;
+  if(armed){armed=null;targets=legal(s,sel[0],sel[1])}
+  else{armed=p.t;targets=legal(s,sel[0],sel[1],p.t)}
+  draw();
+};
 document.getElementById('undo').onclick=()=>{
   if(!hist.length)return;
   s=hist.pop();
@@ -453,7 +529,12 @@ document.querySelectorAll('[data-m]').forEach(btn=>btn.onclick=()=>{
   document.querySelectorAll('[data-m]').forEach(x=>x.setAttribute('aria-pressed',x===btn));
   next();
 });
-try{const d=JSON.parse(localStorage.getItem('falaises'));if(d){s=d.s;hist=d.hist;mode=d.mode}}catch(e){}
+try{
+  const d=JSON.parse(localStorage.getItem('falaises'));
+  if(d){s=d.s;hist=d.hist||[];mode=d.mode||'deux';
+    [s,...hist].forEach(state=>state&&state.b&&state.b.forEach(row=>row.forEach(piece=>{if(piece){piece.used=!!piece.used;piece.shield=!!piece.shield}})));
+  }
+}catch(e){}
 document.querySelectorAll('[data-m]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.m===mode));
 next();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
