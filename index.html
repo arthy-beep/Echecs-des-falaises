@@ -206,7 +206,7 @@ function status(){
 }
 const T3=window.THREE,LH=.42,BOT=-1.3,SEA=-1;
 const COL={'-1':['#b98f6a','#8f6a4c'],0:['#efe2c0','#8dbb5a'],1:['#eec47a','#c48a48'],2:['#fbf6e8','#a9b6c6']};
-let TM,SIDE;const clouds=[];
+let TM,SIDE,WHITE_RIM;const clouds=[];
 const texC={},cellM=[];
 let ren,scene,cam,pg,mg,ray,sea,at={},gh=null,anim=null,G3,MW,MB,MK,GOLD,COP,POWER_GEO,POWER_MAT,SHIELD_GEO,SHIELD_MAT;
 let az=0,el=45,zoom=1,vaz=0,vel=0;
@@ -228,6 +228,14 @@ function piece(p,r,c,h){
   const g=new T3.Group(),team=TM[p.w?0:1];
   for(const [geo,x,y,z,m=0,sx=1,sy=1,sz=1,rz=0,rx=0] of G3[p.t]){
     const o=new T3.Mesh(geo,team[m]);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.rotation.set(rx,0,rz);
+    // Un léger liseré gris réfléchissant souligne la silhouette des pièces blanches.
+    if(p.w&&m===0){
+      if(!geo.boundingBox)geo.computeBoundingBox();
+      const center=geo.boundingBox.getCenter(new T3.Vector3());
+      const rim=new T3.Mesh(geo,WHITE_RIM),scale=1.035;
+      rim.scale.setScalar(scale);rim.position.copy(center).multiplyScalar(1-scale);
+      o.add(rim);
+    }
     o.castShadow=m<4;g.add(o);
   }
   if(s.p==='action'&&!p.used&&POWER_GEO){const token=new T3.Mesh(POWER_GEO,POWER_MAT);token.position.set(.29,.28,.27);token.scale.setScalar(.8);g.add(token)}
@@ -257,6 +265,8 @@ function init(){
   // Les détails graphite reprennent le noir brillant des pièces noires.
   const whiteGloss=phys('#F8F4E8',.12,1,.025,1.25);
   const darkReflection=phys('#1E222B',.12,.95,.035,1.15);
+  WHITE_RIM=phys('#858b94',.24,.85,.08,1.1);
+  WHITE_RIM.side=T3.BackSide;
   TM=[[whiteGloss,std('#f0b94a',.22,.9),eye,darkReflection,ao],[phys('#1E222B',.32,.8,.12,1.05),std('#8fa9d6',.3,.85),eye,darkReflection,ao]];
   const Sp=r=>new T3.SphereGeometry(r,24,18),Cy=(a,b,h)=>new T3.CylinderGeometry(a,b,h,28),Co=(r,h)=>new T3.ConeGeometry(r,h,20),To=(r,w)=>new T3.TorusGeometry(r,w,12,40);
   const flatRing=(r,w,y)=>[To(r,w),0,y,0,1,1,1,1,0,Math.PI/2];
