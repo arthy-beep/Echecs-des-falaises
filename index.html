@@ -218,7 +218,7 @@ function topMat(h,dk){
     g.fillStyle=COL[h][dk];g.fillRect(0,0,128,128);
     g.strokeStyle='rgba(90,55,20,.13)';g.lineWidth=2;
     for(let y=14;y<128;y+=17){g.beginPath();g.moveTo(0,y);g.bezierCurveTo(40,y-6,80,y+7,128,y);g.stroke()}
-    if(h){g.fillStyle='#1e222b';g.beginPath();g.arc(27,27,18,0,7);g.fill();g.fillStyle='#fff';g.font='bold 24px system-ui';g.textAlign='center';g.fillText(h,27,35)}
+    // Les niveaux restent visibles par la géométrie des falaises, sans numéro imprimé sur la case.
   });
   map.offset.set(.5,.5);
   return texC[k]=new T3.MeshStandardMaterial({map,roughness:.55});
@@ -246,14 +246,18 @@ function init(){
     const gr=g.createLinearGradient(0,0,0,128);gr.addColorStop(0,'#9fd4ff');gr.addColorStop(.5,'#fff3da');gr.addColorStop(1,'#6b5a3a');
     g.fillStyle=gr;g.fillRect(0,0,128,128);g.fillStyle='#fff';g.fillRect(18,26,22,18);g.fillRect(84,40,14,12)})})));
   const env=new T3.PMREMGenerator(ren).fromScene(es,.04).texture;
-  const phys=(c,roughness,clearcoat,cr)=>new T3.MeshPhysicalMaterial({color:col(c),roughness,clearcoat,clearcoatRoughness:cr,envMap:env,envMapIntensity:.8});
+  const phys=(c,roughness,clearcoat,cr,intensity=.8)=>new T3.MeshPhysicalMaterial({color:col(c),roughness,clearcoat,clearcoatRoughness:cr,envMap:env,envMapIntensity:intensity,reflectivity:.95});
   const std=(c,roughness=.6,metalness=0)=>new T3.MeshStandardMaterial({color:col(c),roughness,metalness,envMap:metalness?env:null});
   const flat=(c,opacity)=>new T3.MeshBasicMaterial({color:col(c),opacity,transparent:true,depthWrite:false});
   const ao=new T3.MeshBasicMaterial({transparent:true,depthWrite:false,map:tex(g=>{
     const gr=g.createRadialGradient(64,64,8,64,64,64);gr.addColorStop(0,'rgba(0,0,0,.65)');gr.addColorStop(.65,'rgba(0,0,0,.4)');gr.addColorStop(1,'rgba(0,0,0,0)');
     g.fillStyle=gr;g.fillRect(0,0,128,128)})});
-  const eye=std('#ffffff',.2),dark=std('#1e222b',.2);
-  TM=[[phys('#F8F4E8',.2,1,.08),std('#f0b94a',.22,.9),eye,dark,ao],[phys('#1E222B',.4,.55,.3),std('#8fa9d6',.3,.85),eye,dark,ao]];
+  const eye=std('#ffffff',.2);
+  // Les pièces ivoire gardent leur teinte, avec un vernis miroir plus marqué.
+  // Les détails graphite reprennent le noir brillant des pièces noires.
+  const whiteGloss=phys('#F8F4E8',.12,1,.025,1.25);
+  const darkReflection=phys('#1E222B',.12,.95,.035,1.15);
+  TM=[[whiteGloss,std('#f0b94a',.22,.9),eye,darkReflection,ao],[phys('#1E222B',.32,.8,.12,1.05),std('#8fa9d6',.3,.85),eye,darkReflection,ao]];
   const Sp=r=>new T3.SphereGeometry(r,24,18),Cy=(a,b,h)=>new T3.CylinderGeometry(a,b,h,28),Co=(r,h)=>new T3.ConeGeometry(r,h,20),To=(r,w)=>new T3.TorusGeometry(r,w,12,40);
   const flatRing=(r,w,y)=>[To(r,w),0,y,0,1,1,1,1,0,Math.PI/2];
   const lathe=pts=>[new T3.LatheGeometry([[0,0],[.37,0],[.4,.03],[.4,.07],[.37,.11],[.3,.13],[.28,.17],...pts].map(([x,y])=>new T3.Vector2(x,y)),40),0,0,0];
@@ -267,8 +271,24 @@ function init(){
     b:[shadow,lathe([[.18,.25],[.13,.45],[.2,.5],[.2,.53],[.12,.56],[.17,.62],[.23,.74],[.22,.84],[.15,.95],[.07,1.02],[0,1.04]]),flatRing(.18,.035,.52),[end,0,1.09,0,1,1.2,1.2,1.2]],
     q:[shadow,lathe([[.2,.25],[.13,.55],[.23,.62],[.23,.65],[.14,.68],[.17,.74],[.27,.98],[.24,1.01],[.14,.99],[0,1.04]]),flatRing(.21,.038,.64),...ring5(6,(x,z)=>[jewel,.25*x,1.04,.25*z,1]),[Sp(.1),0,1.12,0,1]],
     k:[shadow,lathe([[.22,.25],[.16,.6],[.26,.67],[.26,.7],[.16,.74],[.2,.8],[.26,1.02],[.2,1.07],[0,1.1]]),flatRing(.23,.038,.69),flatRing(.25,.05,1.02),[Cy(.062,.062,.36),0,1.27,0,1],[Cy(.062,.062,.28),0,1.31,0,1,1,1,1,Math.PI/2],[end,0,1.46,0,1],[end,.14,1.31,0,1],[end,-.14,1.31,0,1]],
-    n:[shadow,lathe([[.24,.2],[.2,.3],[0,.3]]),[Cy(.15,.23,.44),0,.46,-.04,0,1,1,1,0,.22],[Sp(.23),0,.74,0],[Sp(.15),0,.66,.23,0,.95,.85,1.35],[ear,.12,.99,-.03,0,1,1,1,-.25],[ear,-.12,.99,-.03,0,1,1,1,.25],
-      [mane,0,.93,-.17,1],[mane,0,.77,-.23,1],[mane,0,.6,-.22,1],flatRing(.19,.032,.36),[ew,.13,.8,.17,2],[ew,-.13,.8,.17,2],[ep,.15,.8,.21,3],[ep,-.15,.8,.21,3]]
+    n:[shadow,lathe([[.24,.2],[.2,.3],[0,.3]]),
+      // Encolure plus fine et inclinée, dans la continuité des formes sculptées.
+      [Cy(.14,.22,.48),0,.48,-.035,0,.9,1.12,1,0,.28],
+      // Tête allongée et museau adouci : silhouette de cheval plutôt que deux sphères rondes.
+      [Sp(.18),0,.81,.015,0,.78,1.12,1.02],
+      [Sp(.13),0,.70,.235,0,.95,.68,1.3],
+      [Sp(.075),0,.675,.335,0,1,.62,.78],
+      [ear,.105,.985,-.055,0,.9,1.05,.95,-.2],
+      [ear,-.105,.985,-.055,0,.9,1.05,.95,.2],
+      // Crinière en relief, avec la même finition dorée/bleutée que les autres ornements.
+      [mane,0,.99,-.115,1,1.08,.82,1.05],
+      [mane,0,.84,-.19,1,1.18,.86,1.12],
+      [mane,0,.68,-.19,1,1.14,.86,1.08],
+      [mane,0,.52,-.145,1,1.02,.82,.98],
+      flatRing(.19,.032,.36),
+      [ew,.105,.845,.135,2],[ew,-.105,.845,.135,2],
+      [ep,.112,.845,.178,3],[ep,-.112,.845,.178,3],
+      [ep,.035,.68,.392,3], [ep,-.035,.68,.392,3]]
   };
   const sq=new T3.PlaneGeometry(.9,.9);
   MK={sel:[sq,flat('#1e6fe0',.65)],last:[sq,flat('#ff8a1f',.45)],dot:[new T3.CircleGeometry(.18,24),flat('#1257c9',.95)],ring:[new T3.RingGeometry(.38,.48,36),flat('#e01f1f',1)]};
