@@ -41,12 +41,17 @@ body.lava{background:linear-gradient(#421b24,#c45123 55%,#ffb13b)}
 body.lava .glass{background:#ffdfaa}
 #colorChoice{border:3px solid #3a2410;border-radius:16px;background:#fffaf0;color:#3a2410;max-width:calc(100% - 32px);padding:20px}
 #colorChoice::backdrop{background:#20140e88}
+#startScreen{position:fixed;inset:0;z-index:12;display:grid;place-items:center;background:rgba(30,45,38,.22)}
+#startScreen .glass{text-align:center;padding:24px 30px}
+#startGame{font-size:1.15rem;padding:13px 22px}
+
 </style>
 </head>
 <body>
 <canvas id="bd" aria-label="Plateau en 3D"></canvas>
 <div id="ts"></div>
 <canvas id="worldTransition" aria-hidden="true"></canvas>
+<div id="startScreen"><div class="glass"><h1>Échecs des falaises</h1><button id="startGame">Démarrer la partie</button></div></div>
 <dialog id="colorChoice"><form method="dialog"><h1>Choisis ta couleur</h1><p>Les Blancs jouent en premier.</p><div class="row"><button value="white">Blancs</button><button value="black">Noirs</button><button value="random">Aléatoire</button></div><button value="cancel">Annuler</button></form></dialog>
 <p id="st" class="glass" aria-live="polite"></p>
 <button id="menu" class="glass" aria-label="Options et règles">☰</button>
@@ -218,8 +223,13 @@ const T3=window.THREE,LH=.42,BOT=-1.3,SEA=-1;
 const COL={'-1':['#b98f6a','#8f6a4c'],0:['#efe2c0','#8dbb5a'],1:['#eec47a','#c48a48'],2:['#fbf6e8','#a9b6c6']};
 let TM,SIDE,WHITE_RIM,secretTarget=null,ashPoints=null,updateLava=null,graphicsReady=false;
 let humanWhite=true,launch=null;
-let lava=false;
-try{lava=localStorage.getItem('falaisesLava')==='true'}catch(e){}
+let lava=false,active=false;
+// Seule une transition volontaire conserve le volcan au rechargement.
+try{
+  const reveal=sessionStorage.getItem('falaisesReveal');
+  active=reveal==='lava'||reveal==='prairie';
+  lava=reveal==='lava';
+}catch(e){}
 document.body.classList.toggle('lava',lava);const clouds=[];
 const texC={},cellM=[];
 let ren,scene,cam,pg,mg,ray,sea,at={},gh=null,anim=null,G3,MW,MB,MK,GOLD,COP,POWER_GEO,POWER_MAT,SHIELD_GEO,SHIELD_MAT;
@@ -295,30 +305,40 @@ function init(){
   const ew=Sp(.052),ep=Sp(.028),merlon=Cy(.08,.09,.16),jewel=Sp(.065),ear=Co(.075,.2),mane=Sp(.095),end=Sp(.062);
   POWER_GEO=Sp(.09);POWER_MAT=std('#35c8ff',.22,.55);SHIELD_GEO=To(.43,.045);SHIELD_MAT=std('#ffd34f',.2,.8);
   const ring5=(n,fn)=>[...Array(n).keys()].map(i=>fn(Math.sin(i*6.283/n),Math.cos(i*6.283/n)));
+  // Profil sculpté du cavalier, extrudé de part et d’autre de l’axe.
+  const horseProfile=points=>{
+    const shape=new T3.Shape();shape.moveTo(...points[0]);
+    for(const p of points.slice(1)){
+      if(p.length===2)shape.lineTo(...p);
+      else shape.quadraticCurveTo(...p);
+    }
+    shape.closePath();
+    const geo=new T3.ExtrudeGeometry(shape,{depth:.22,bevelEnabled:true,bevelThickness:.045,bevelSize:.045,bevelSegments:4,curveSegments:16});
+    geo.translate(0,0,-.11);geo.rotateY(-Math.PI/2);return geo;
+  };
+  const horse=horseProfile([
+    [-.21,.28],[-.26,.55],[-.27,.83,-.18,.98],[-.13,1.05,.02,1.02],
+    [.13,1.01,.19,.91],[.24,.85,.39,.79],[.43,.76,.39,.70],
+    [.34,.65,.25,.68],[.17,.73,.11,.73],[.06,.52,.20,.28]
+  ]);
+  const crest=horseProfile([
+    [-.22,.39],[-.33,.64,-.30,.84],[-.27,1.00,-.12,1.05],
+    [-.04,1.06],[-.17,.91,-.19,.74],[-.16,.52]
+  ]);
   G3={
     p:[shadow,lathe([[.17,.24],[.14,.36],[.2,.4],[.21,.43],[.19,.46],[.1,.48],[0,.48]]),[Sp(.2),0,.62,0],flatRing(.19,.032,.43)],
     r:[shadow,lathe([[.27,.2],[.25,.5],[.3,.54],[.33,.57],[.33,.68],[.3,.72],[0,.72]]),flatRing(.28,.03,.53),...ring5(5,(x,z)=>[merlon,.23*x,.78,.23*z]),[Sp(.09),0,.24,.25,1,.8,1.4,.4]],
     b:[shadow,lathe([[.18,.25],[.13,.45],[.2,.5],[.2,.53],[.12,.56],[.17,.62],[.23,.74],[.22,.84],[.15,.95],[.07,1.02],[0,1.04]]),flatRing(.18,.035,.52),[end,0,1.09,0,1,1.2,1.2,1.2]],
     q:[shadow,lathe([[.2,.25],[.13,.55],[.23,.62],[.23,.65],[.14,.68],[.17,.74],[.27,.98],[.24,1.01],[.14,.99],[0,1.04]]),flatRing(.21,.038,.64),...ring5(6,(x,z)=>[jewel,.25*x,1.04,.25*z,1]),[Sp(.1),0,1.12,0,1]],
     k:[shadow,lathe([[.22,.25],[.16,.6],[.26,.67],[.26,.7],[.16,.74],[.2,.8],[.26,1.02],[.2,1.07],[0,1.1]]),flatRing(.23,.038,.69),flatRing(.25,.05,1.02),[Cy(.062,.062,.36),0,1.27,0,1],[Cy(.062,.062,.28),0,1.31,0,1,1,1,1,Math.PI/2],[end,0,1.46,0,1],[end,.14,1.31,0,1],[end,-.14,1.31,0,1]],
-    n:[shadow,lathe([[.24,.2],[.2,.3],[0,.3]]),
-      // Encolure plus fine et inclinée, dans la continuité des formes sculptées.
-      [Cy(.14,.22,.48),0,.48,-.035,0,.9,1.12,1,0,.28],
-      // Tête allongée et museau adouci : silhouette de cheval plutôt que deux sphères rondes.
-      [Sp(.18),0,.81,.015,0,.78,1.12,1.02],
-      [Sp(.13),0,.70,.235,0,.95,.68,1.3],
-      [Sp(.075),0,.675,.335,0,1,.62,.78],
-      [ear,.105,.985,-.055,0,.9,1.05,.95,-.2],
-      [ear,-.105,.985,-.055,0,.9,1.05,.95,.2],
-      // Crinière en relief, avec la même finition dorée/bleutée que les autres ornements.
-      [mane,0,.99,-.115,1,1.08,.82,1.05],
-      [mane,0,.84,-.19,1,1.18,.86,1.12],
-      [mane,0,.68,-.19,1,1.14,.86,1.08],
-      [mane,0,.52,-.145,1,1.02,.82,.98],
-      flatRing(.19,.032,.36),
-      [ew,.105,.845,.135,2],[ew,-.105,.845,.135,2],
-      [ep,.112,.845,.178,3],[ep,-.112,.845,.178,3],
-      [ep,.035,.68,.392,3], [ep,-.035,.68,.392,3]]
+    n:[shadow,lathe([[.24,.2],[.2,.3],[0,.3]]),[horse,0,0,0],
+      [crest,0,0,-.015,1,.62,1,1],
+      [ear,.085,1.07,-.075,0,.8,1.1,.8,0,.12],
+      [ear,-.085,1.07,-.075,0,.8,1.1,.8,0,-.12],
+      [ew,.15,.91,.105,2,.52,.75,.75],[ew,-.15,.91,.105,2,.52,.75,.75],
+      [ep,.17,.91,.125,3,.65,.8,.8],[ep,-.17,.91,.125,3,.65,.8,.8],
+      [ep,.075,.77,.405,3,.65,.6,.65],[ep,-.075,.77,.405,3,.65,.6,.65]]
+
   };
   const baseTrim=[To(.373,.022),0,.085,0,5,1,1,1,0,Math.PI/2];
   Object.values(G3).forEach(parts=>parts.push(baseTrim));
@@ -381,8 +401,6 @@ function init(){
     ashGeo.setAttribute('position',new T3.BufferAttribute(ashPos,3));
     ashPoints=new T3.Points(ashGeo,new T3.PointsMaterial({color:0xb1a6a0,size:.045,transparent:true,opacity:.58,depthWrite:false}));
     ashPoints.userData.speeds=speeds;scene.add(ashPoints);
-    const lip=new T3.TorusGeometry(8.45,.18,8,80);lip.rotateX(Math.PI/2);
-    add(lip,molten,0,BOT-.22,0);
     for(let i=0;i<42;i++){
       const a=i*2.39996,d=8.7+(i%5)*.54;
       const crag=add(new T3.DodecahedronGeometry(1,0),rock,d*Math.cos(a),BOT-.7-(d-8.7)*.8,d*Math.sin(a));
@@ -582,11 +600,11 @@ function think(){
 function next(prev){
   clearTimeout(timer);timer=null;
   sel=null;targets=[];pending=null;armed=null;
-  if(mode!=='deux'&&s.w!==humanWhite&&!drawn()&&anyMove(s,s.w))timer=setTimeout(think,900);
+  if(active&&mode!=='deux'&&s.w!==humanWhite&&!drawn()&&anyMove(s,s.w))timer=setTimeout(think,900);
   draw(prev);
 }
 function tap(r,c){
-  if(timer||drawn()||(mode!=='deux'&&s.w!==humanWhite))return;
+  if(!active||timer||drawn()||(mode!=='deux'&&s.w!==humanWhite))return;
   pending=null;
   if(has(targets,r,c)){
     const power=armed;
@@ -660,6 +678,7 @@ document.getElementById('undo').onclick=()=>{
 const choice=document.getElementById('colorChoice');
 function begin(m,p,white){
   clearTimeout(timer);timer=null;
+  active=true;document.getElementById('startScreen').hidden=true;
   mode=m;humanWhite=white;hist=[];s=start(p);
   document.querySelectorAll('[data-m]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.m===mode));
   panel.hidden=true;next();
@@ -718,7 +737,7 @@ function changeWorld(){
     }
     fx.globalAlpha=1;
     if(t<1){requestAnimationFrame(frame);return}
-    try{localStorage.setItem('falaisesLava',String(entering));sessionStorage.setItem('falaisesReveal',entering?'lava':'prairie')}catch(e){}
+    try{sessionStorage.setItem('falaisesReveal',entering?'lava':'prairie')}catch(e){}
     location.reload();
   }
   requestAnimationFrame(frame);
@@ -742,6 +761,8 @@ try{
   }
 }catch(e){}
 document.querySelectorAll('[data-m]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.m===mode));
+document.getElementById('startScreen').hidden=active;
+document.getElementById('startGame').onclick=()=>requestGame(mode,s.p);
 next();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script>
