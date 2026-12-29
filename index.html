@@ -33,11 +33,22 @@ button{background:#ffd23f;color:#3a2410;border:2px solid #3a2410;font-weight:700
 h1{font-family:inherit}
 body{background:linear-gradient(#4aa8ee,#a9ddff 55%,#e8f8ff)}
 #ts{position:fixed;inset:0;pointer-events:none;backdrop-filter:blur(2.5px);-webkit-backdrop-filter:blur(2.5px);-webkit-mask-image:linear-gradient(#000,transparent 17%,transparent 83%,#000);mask-image:linear-gradient(#000,transparent 17%,transparent 83%,#000)}
+
+#secretMushroom{position:fixed;left:12px;top:52%;width:44px;height:48px;padding:4px;background:transparent;border:0;box-shadow:none;cursor:pointer;z-index:2;touch-action:manipulation}
+#secretMushroom svg{width:100%;height:100%;filter:drop-shadow(0 2px 2px #38231688)}
+body.lava{background:linear-gradient(#421b24,#c45123 55%,#ffb13b)}
+body.lava .glass{background:#ffdfaa}
+#colorChoice{border:3px solid #3a2410;border-radius:16px;background:#fffaf0;color:#3a2410;max-width:calc(100% - 32px);padding:20px}
+#colorChoice::backdrop{background:#20140e88}
 </style>
 </head>
 <body>
 <canvas id="bd" aria-label="Plateau en 3D"></canvas>
 <div id="ts"></div>
+<button id="secretMushroom" aria-label="Champignon rouge" title="Champignon rouge">
+<svg viewBox="0 0 48 52" aria-hidden="true"><path d="M19 25 Q21 36 15 44 Q24 50 33 44 Q27 34 29 25Z" fill="#f3d9aa" stroke="#573421" stroke-width="2.5"/><path d="M3 27 Q5 5 24 4 Q43 5 45 27 Q25 35 3 27Z" fill="#d82d29" stroke="#573421" stroke-width="2.5"/><g fill="#fff0d6"><ellipse cx="15" cy="17" rx="4" ry="3"/><ellipse cx="30" cy="11" rx="4" ry="2.8"/><ellipse cx="36" cy="23" rx="3.5" ry="2.5"/></g></svg>
+</button>
+<dialog id="colorChoice"><form method="dialog"><h1>Choisis ta couleur</h1><p>Les Blancs jouent en premier.</p><div class="row"><button value="white">Blancs</button><button value="black">Noirs</button><button value="random">Aléatoire</button></div><button value="cancel">Annuler</button></form></dialog>
 <p id="st" class="glass" aria-live="polite"></p>
 <button id="menu" class="glass" aria-label="Options et règles">☰</button>
 <div id="panel" class="glass" hidden>
@@ -69,7 +80,7 @@ body{background:linear-gradient(#4aa8ee,#a9ddff 55%,#e8f8ff)}
 <li>La montée : quand une pièce est prise, la case devant sa case de départ monte. Pour une dame, c’est la case de son roi.</li>
 <li>Le cratère : la case de la prise descend.</li>
 <li>Une case plus haute que toutes ses voisines ne monte plus. Une case plus basse que toutes ses voisines ne descend plus.</li>
-<li>Contre l’ordinateur, tu joues les Blancs. </li>
+<li>Contre l’ordinateur, choisis les Blancs, les Noirs ou une couleur aléatoire au début de la partie.</li>
 <li>Roque : le terrain doit être au même niveau du roi à la tour.</li>
 <li>Prise en passant : le cratère se creuse sous le pion pris. Promotion au choix.</li>
 <li>Nulle : pat, triple répétition, 50 coups sans prise ni pion, ou matériel insuffisant.</li>
@@ -206,7 +217,11 @@ function status(){
 }
 const T3=window.THREE,LH=.42,BOT=-1.3,SEA=-1;
 const COL={'-1':['#b98f6a','#8f6a4c'],0:['#efe2c0','#8dbb5a'],1:['#eec47a','#c48a48'],2:['#fbf6e8','#a9b6c6']};
-let TM,SIDE,WHITE_RIM;const clouds=[];
+let TM,SIDE,WHITE_RIM;
+let humanWhite=true,launch=null;
+let lava=false;
+try{lava=localStorage.getItem('falaisesLava')==='true'}catch(e){}
+document.body.classList.toggle('lava',lava);const clouds=[];
 const texC={},cellM=[];
 let ren,scene,cam,pg,mg,ray,sea,at={},gh=null,anim=null,G3,MW,MB,MK,GOLD,COP,POWER_GEO,POWER_MAT,SHIELD_GEO,SHIELD_MAT;
 let az=0,el=45,zoom=1,vaz=0,vel=0;
@@ -215,7 +230,12 @@ function speck(g,n){for(let i=0;i<n;i++){g.fillStyle=i%2?'rgba(255,255,255,.14)'
 function topMat(h,dk){
   const k=h+'_'+dk;if(texC[k])return texC[k];
   const map=tex(g=>{
-    g.fillStyle=COL[h][dk];g.fillRect(0,0,128,128);
+    g.fillStyle=lava?(dk?'#702b28':'#c76130'):COL[h][dk];g.fillRect(0,0,128,128);
+    if(lava){
+      g.strokeStyle=dk?'#e77b36':'#ffb44c';g.lineWidth=2;
+      for(let j=0;j<5;j++){g.beginPath();g.moveTo(0,j*29);g.lineTo(32,j*29+10);g.lineTo(65,j*29-7);g.lineTo(92,j*29+6);g.lineTo(128,j*29-2);g.stroke()}
+      return;
+    }
     g.strokeStyle='rgba(90,55,20,.13)';g.lineWidth=2;
     for(let y=14;y<128;y+=17){g.beginPath();g.moveTo(0,y);g.bezierCurveTo(40,y-6,80,y+7,128,y);g.stroke()}
     // Les niveaux restent visibles par la géométrie des falaises, sans numéro imprimé sur la case.
@@ -232,7 +252,7 @@ function piece(p,r,c,h){
     if(p.w&&m===0){
       if(!geo.boundingBox)geo.computeBoundingBox();
       const center=geo.boundingBox.getCenter(new T3.Vector3());
-      const rim=new T3.Mesh(geo,WHITE_RIM),scale=1.035;
+      const rim=new T3.Mesh(geo,WHITE_RIM),scale=1.065;
       rim.scale.setScalar(scale);rim.position.copy(center).multiplyScalar(1-scale);
       o.add(rim);
     }
@@ -263,11 +283,12 @@ function init(){
   const eye=std('#ffffff',.2);
   // Les pièces ivoire gardent leur teinte, avec un vernis miroir plus marqué.
   // Les détails graphite reprennent le noir brillant des pièces noires.
-  const whiteGloss=phys('#F8F4E8',.12,1,.025,1.25);
+  const whiteGloss=phys(lava?'#d1d5dc':'#cdd0d3',.42,.35,.18,.55);
   const darkReflection=phys('#1E222B',.12,.95,.035,1.15);
-  WHITE_RIM=phys('#858b94',.24,.85,.08,1.1);
+  WHITE_RIM=new T3.MeshBasicMaterial({color:col('#747b85')});
   WHITE_RIM.side=T3.BackSide;
-  TM=[[whiteGloss,std('#f0b94a',.22,.9),eye,darkReflection,ao],[phys('#1E222B',.32,.8,.12,1.05),std('#8fa9d6',.3,.85),eye,darkReflection,ao]];
+  TM=[[whiteGloss,std(lava?'#e3a15a':'#f0b94a',.25,.75),eye,darkReflection,ao,std('#828992',.32,.45)],
+      [phys(lava?'#211b25':'#1E222B',.32,.8,.12,1.05),std(lava?'#dd7544':'#8fa9d6',.3,.85),eye,darkReflection,ao,std('#535865',.35,.55)]];
   const Sp=r=>new T3.SphereGeometry(r,24,18),Cy=(a,b,h)=>new T3.CylinderGeometry(a,b,h,28),Co=(r,h)=>new T3.ConeGeometry(r,h,20),To=(r,w)=>new T3.TorusGeometry(r,w,12,40);
   const flatRing=(r,w,y)=>[To(r,w),0,y,0,1,1,1,1,0,Math.PI/2];
   const lathe=pts=>[new T3.LatheGeometry([[0,0],[.37,0],[.4,.03],[.4,.07],[.37,.11],[.3,.13],[.28,.17],...pts].map(([x,y])=>new T3.Vector2(x,y)),40),0,0,0];
@@ -300,38 +321,55 @@ function init(){
       [ep,.112,.845,.178,3],[ep,-.112,.845,.178,3],
       [ep,.035,.68,.392,3], [ep,-.035,.68,.392,3]]
   };
+  const baseTrim=[To(.373,.022),0,.085,0,5,1,1,1,0,Math.PI/2];
+  Object.values(G3).forEach(parts=>parts.push(baseTrim));
   const sq=new T3.PlaneGeometry(.9,.9);
   MK={sel:[sq,flat('#1e6fe0',.65)],last:[sq,flat('#ff8a1f',.45)],dot:[new T3.CircleGeometry(.18,24),flat('#1257c9',.95)],ring:[new T3.RingGeometry(.38,.48,36),flat('#e01f1f',1)]};
   scene=new T3.Scene();cam=new T3.OrthographicCamera(-6,6,6,-6,.1,100);ray=new T3.Raycaster();
-  scene.add(new T3.HemisphereLight(col('#bfe2ff'),col('#c9a06a'),.75));
-  const sun=new T3.DirectionalLight(col('#fff0cc'),1.15);
+  scene.add(new T3.HemisphereLight(col(lava?'#ffc18a':'#bfe2ff'),col(lava?'#a84529':'#c9a06a'),.65));
+  const sun=new T3.DirectionalLight(col(lava?'#ffd3a0':'#fff0cc'),1.05);
   sun.position.set(-6,10,5);sun.castShadow=true;sun.shadow.bias=-.001;sun.shadow.mapSize.set(2048,2048);
   const sc=sun.shadow.camera;sc.left=sc.bottom=-9;sc.right=sc.top=9;
   scene.add(sun);
   const add=(geo,mat,x,y,z,par=scene)=>{const m=new T3.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;par.add(m);return m};
-  SIDE=std('#c59a68',.7);
-  const stone=std('#b98a5c',.8),box=new T3.BoxGeometry(1,1,1);
+  SIDE=std(lava?'#62332e':'#c59a68',.7);
+  const stone=std(lava?'#493035':'#b98a5c',.8),box=new T3.BoxGeometry(1,1,1);
   const rr=(s,q)=>{const p=new T3.Shape(),a=s/2;p.moveTo(-a+q,-a);p.lineTo(a-q,-a);p.quadraticCurveTo(a,-a,a,-a+q);p.lineTo(a,a-q);p.quadraticCurveTo(a,a,a-q,a);p.lineTo(-a+q,a);p.quadraticCurveTo(-a,a,-a,a-q);p.lineTo(-a,-a+q);p.quadraticCurveTo(-a,-a,-a+q,-a);return p};
   const capG=new T3.ExtrudeGeometry(rr(.9,.1),{depth:.05,bevelThickness:.035,bevelSize:.03,bevelSegments:3});capG.rotateX(-Math.PI/2);
   for(let r=0;r<8;r++){cellM[r]=[];for(let c=0;c<8;c++){
     const g=new T3.Group();g.position.set(c-3.5,0,r-3.5);scene.add(g);
     g.userData={r,c,col:add(box,stone,0,0,0,g),cap:add(capG,SIDE,0,0,0,g)};cellM[r][c]=g;
   }}
-  const wood=phys('#8a5326',.45,.8,.2),gold=std('#e8b64c',.25,.9);
+  const wood=phys(lava?'#482728':'#8a5326',.45,.8,.2),gold=std(lava?'#d98139':'#e8b64c',.25,.9);
   const frame=rr(9.3,.7);frame.holes.push(rr(8.22,.12));
   const fg=new T3.ExtrudeGeometry(frame,{depth:.5,bevelThickness:.1,bevelSize:.09,bevelSegments:5});fg.rotateX(-Math.PI/2);
   add(fg,wood,0,-.75,0);add(box,wood,0,-1.05,0).scale.set(9.1,.5,9.1);
   for(const x of [-4.38,0,4.38])for(const z of [-4.38,0,4.38])if(x||z)add(Sp(.11),gold,x,-.12,z);
   const grass=std('#7cc653',.85),leaf=std('#5fae3c',.85),white=std('#fffdf4',.6),yellow=std('#ffcb2e',.5),stem=std('#f4e6c8',.7),caps=[std('#f29a3a',.4),std('#a988e0',.4)];
-  add(Cy(8.4,7.9,.6),grass,0,BOT-.3,0);add(Cy(7.9,2.2,4),stone,0,BOT-2.6,0);
+  if(!lava){
+    add(Cy(8.4,7.9,.6),grass,0,BOT-.3,0);add(Cy(7.9,2.2,4),stone,0,BOT-2.6,0);
+  }else{
+    const rock=std('#403039',.92),hot=new T3.MeshStandardMaterial({color:col('#ff6714'),emissive:col('#e23c04'),emissiveIntensity:1.4,roughness:.65});
+    const profile=[[2,-8],[13,-7],[12,-5.7],[10.5,-4.1],[9.2,-2.1],[8.6,BOT-.2],[7.8,BOT-.35],[6.4,BOT-1.1],[0,BOT-1.1]];
+    add(new T3.LatheGeometry(profile.map(([x,y])=>new T3.Vector2(x,y)),64),rock,0,0,0);
+    const seaGeo=new T3.CircleGeometry(70,80);seaGeo.rotateX(-Math.PI/2);
+    add(seaGeo,hot,0,-5.8,0);
+    const lip=new T3.TorusGeometry(8.45,.18,8,80);lip.rotateX(Math.PI/2);
+    add(lip,hot,0,BOT-.22,0);
+    for(let i=0;i<42;i++){
+      const a=i*2.39996,d=8.7+(i%5)*.54;
+      const crag=add(new T3.DodecahedronGeometry(1,0),rock,d*Math.cos(a),BOT-.7-(d-8.7)*.8,d*Math.sin(a));
+      crag.scale.set(.4+(i%3)*.2,.65+(i%4)*.26,.5);crag.rotation.y=a;
+    }
+  }
   const ball=Sp(1),dome=new T3.SphereGeometry(1,24,12,0,6.3,0,1.6),peg=Cy(.07,.09,.26),petal=Sp(.11),heart=Sp(.07);
-  for(let i=0;i<48;i++){
+  for(let i=0;!lava&&i<48;i++){
     const a=i*2.4,d=6.9+(i%5)*.22,x=d*Math.cos(a),z=d*Math.sin(a);
     if(i%6===0){add(peg,stem,x,BOT+.13,z);add(dome,caps[i/6&1],x,BOT+.24,z).scale.set(.27,.22,.27)}
     else if(i%3===0){add(petal,white,x,BOT+.08,z).scale.set(1.3,.5,1.3);add(heart,yellow,x,BOT+.14,z)}
     else for(const [dx,s] of [[0,.2],[.17,.13],[-.16,.14]])add(ball,leaf,x+dx,BOT,z).scale.set(s,s*1.3,s);
   }
-  for(let i=0;i<6;i++){
+  for(let i=0;i<(lava?0:6);i++){
     const g=new T3.Group(),a=i*1.047+.5;
     for(const [x,y,s] of [[0,0,.9],[.9,-.15,.62],[-.9,-.2,.6],[.2,.42,.6]])add(ball,white,x,y,0,g).scale.setScalar(s);
     g.children.forEach(m=>m.castShadow=false);
@@ -362,7 +400,7 @@ function loop(now){
   ren.render(scene,cam);
 }
 function draw(prev){
-  try{localStorage.setItem('falaises',JSON.stringify({s,hist:hist.slice(-200),mode}))}catch(e){}
+  try{localStorage.setItem('falaises',JSON.stringify({s,hist:hist.slice(-200),mode,humanWhite}))}catch(e){}
   st.textContent=status();
   document.getElementById('promo').hidden=!pending;
   document.querySelectorAll('[data-p]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.p===s.p));
@@ -467,8 +505,8 @@ function think(){
   for(const m of list){
     const n=apply(s,...m.slice(0,4),'q',m[5]);
     let v;
-    if(!anyMove(n,true))v=inCheck(n,true)?1e7:0;
-    else if(mode==='facile')v=score(n,false)+Math.random()*250;
+    if(!anyMove(n,humanWhite))v=inCheck(n,humanWhite)?1e7:0;
+    else if(mode==='facile')v=score(n,!humanWhite)+Math.random()*250;
     else v=-search(n,2,-Infinity,-top);
     if(v>top){top=v;best=m}
   }
@@ -480,11 +518,11 @@ function think(){
 function next(prev){
   clearTimeout(timer);timer=null;
   sel=null;targets=[];pending=null;armed=null;
-  if(mode!=='deux'&&!s.w&&!drawn()&&anyMove(s,false))timer=setTimeout(think,900);
+  if(mode!=='deux'&&s.w!==humanWhite&&!drawn()&&anyMove(s,s.w))timer=setTimeout(think,900);
   draw(prev);
 }
 function tap(r,c){
-  if(timer||drawn())return;
+  if(timer||drawn()||(mode!=='deux'&&s.w!==humanWhite))return;
   pending=null;
   if(has(targets,r,c)){
     const power=armed;
@@ -549,19 +587,47 @@ document.getElementById('powerAction').onclick=()=>{
 document.getElementById('undo').onclick=()=>{
   if(!hist.length)return;
   s=hist.pop();
-  if(mode!=='deux')while(!s.w&&hist.length)s=hist.pop();
+  if(mode!=='deux')while(s.w!==humanWhite&&hist.length)s=hist.pop();
   next();
 };
-document.getElementById('new').onclick=()=>{hist.push(s);s=start(s.p);next()};
-document.querySelectorAll('[data-p]').forEach(btn=>btn.onclick=()=>{hist.push(s);s=start(btn.dataset.p);next()});
+const choice=document.getElementById('colorChoice');
+function begin(m,p,white){
+  clearTimeout(timer);timer=null;
+  mode=m;humanWhite=white;hist=[];s=start(p);
+  document.querySelectorAll('[data-m]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.m===mode));
+  panel.hidden=true;next();
+}
+function requestGame(m,p){
+  if(m==='deux'){begin(m,p,true);return}
+  launch={m,p};choice.returnValue='';choice.showModal();
+}
+choice.addEventListener('close',()=>{
+  const game=launch;launch=null;
+  if(!game||!['white','black','random'].includes(choice.returnValue))return;
+  const white=choice.returnValue==='random'?Math.random()<.5:choice.returnValue==='white';
+  begin(game.m,game.p,white);
+});
+document.getElementById('new').onclick=()=>requestGame(mode,s.p);
+document.querySelectorAll('[data-p]').forEach(btn=>btn.onclick=()=>requestGame(mode,btn.dataset.p));
 document.querySelectorAll('[data-m]').forEach(btn=>btn.onclick=()=>{
-  mode=btn.dataset.m;
-  document.querySelectorAll('[data-m]').forEach(x=>x.setAttribute('aria-pressed',x===btn));
-  next();
+  if(btn.dataset.m!==mode)requestGame(btn.dataset.m,s.p);
+});
+const mushroom=document.getElementById('secretMushroom');
+let mushroomClicks=0,mushroomTime=0;
+document.addEventListener('click',e=>{
+  if(!mushroom.contains(e.target)){mushroomClicks=0;mushroomTime=0}
+},true);
+mushroom.addEventListener('click',()=>{
+  const now=performance.now();
+  mushroomClicks=now-mushroomTime<850?mushroomClicks+1:1;
+  mushroomTime=now;
+  if(mushroomClicks<3)return;
+  mushroomClicks=0;
+  try{localStorage.setItem('falaisesLava',String(!lava));location.reload()}catch(e){}
 });
 try{
   const d=JSON.parse(localStorage.getItem('falaises'));
-  if(d){s=d.s;hist=d.hist||[];mode=d.mode||'deux';
+  if(d){s=d.s;hist=d.hist||[];mode=d.mode||'deux';humanWhite=d.humanWhite!==false;
     [s,...hist].forEach(state=>state&&state.b&&state.b.forEach(row=>row.forEach(piece=>{if(piece){piece.used=!!piece.used;piece.shield=!!piece.shield}})));
   }
 }catch(e){}
